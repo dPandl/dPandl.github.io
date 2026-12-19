@@ -1,0 +1,3 @@
+# Projektdaten: Bilder unverändert lassen, JSON immer mit LF
+public/projects/** -text
+public/projects/**/*.json text eol=lf

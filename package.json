@@ -5,11 +5,15 @@
   "type": "module",
   "homepage": "https://by-dp.de",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "node scripts/buildIndex.js && vite",
+    "dev:test": "node scripts/buildIndex.js && vite --mode test",
+    "build": "node scripts/buildIndex.js && vite build",
+    "build:index": "node scripts/buildIndex.js",
+    "migrate": "node scripts/migrateProjects.js",
     "lint": "tsc",
+    "test": "node --test \"tests/**/*.test.*\"",
     "preview": "vite preview",
-    "predeploy": "node scripts/syncProjects.js && npm run build",
+    "predeploy": "node scripts/checkProjectsSync.js && npm run build && node scripts/checkProjectsSync.js --after-build",
     "deploy": "gh-pages -d dist"
   },
   "dependencies": {
