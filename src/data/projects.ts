@@ -70,7 +70,9 @@ export function getAdminLoadError(): string | null {
 /** Wandelt einen Bildwert eines Projekts in eine anzeigbare URL um. */
 export function resolveImage(project: Pick<Project, 'folder'>, value?: string): string {
     if (!value) return '';
-    if (!isImageFileRef(value) || !project.folder) return value; // Daten-URL, externe URL, Text-/Emoji-Icon
+    if (!isImageFileRef(value)) return value;
+    if (value.startsWith('../')) return `${imageBase}${value.slice(3)}`; // noch nicht veröffentlichte App mit Bildern einer anderen App
+    if (!project.folder) return value; // Daten-URL, externe URL, Text-/Emoji-Icon
     return `${imageBase}${project.folder}/${value}`;
 }
 

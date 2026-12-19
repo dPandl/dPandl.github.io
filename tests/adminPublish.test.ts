@@ -325,3 +325,48 @@ function seedTestBranch() {
     files.forEach((v, k) => (obj[k] = v));
     gh.createBranch('test/projekt-ordner', obj);
 }
+
+test('App-ID geändert: Bilder werden in den neuen Ordner übernommen, kein Verweis auf den alten Ordner', async () => {
+    const snap = await load();
+    const a = snap.projects.find((p) => p.id === 'app-a')!;
+    const renamed = { ...a, id: 'app-neu', folder: undefined, icon: '../app-a/icon.aaaaaaaaaa.png', screenshots: ['../app-a/screenshots/s1.png', dataUrl(PNG_C)] } as any;
+    const changes = await prepareChanges(snap.projects, [renamed, ...snap.projects], snap.baseShas);
+    assert.equal(changes.length, 1);
+    assert.ok(!changes[0].projektJson!.includes('../'));
+    const res = await publishChanges(ctx, TARGETS, changes, 'msg');
+    assert.ok(res.ok);
+
+    const shotC = screenshotFileName(await contentHash(new Uint8Array(PNG_C)), 'png');
+    for (const [branch, prefix] of [['main', 'public/projects/'], ['gh-pages', 'projects/']] as const) {
+        const files = gh.files(branch);
+        const folder = indexOf(branch, prefix).find((e) => e.id === 'app-neu').folder;
+        assert.notEqual(folder, 'app-a');
+        assert.deepEqual([...files.get(`${prefix}${folder}/icon.aaaaaaaaaa.png`)!], PNG_A);
+        assert.deepEqual([...files.get(`${prefix}${folder}/screenshots/s1.png`)!], PNG_B);
+        assert.ok(files.has(`${prefix}${folder}/${shotC}`));
+        assert.ok(!gh.text(branch, `${prefix}${folder}/projekt.json`)!.includes('../'));
+        assert.ok(files.has(`${prefix}app-a/icon.aaaaaaaaaa.png`), 'alte App bleibt unberührt');
+    }
+    assert.equal(gh.requests('POST', '/git/blobs').length, 3, 'nur neues Bild, projekt.json und index.json werden hochgeladen; übernommene Bilder nicht');
+});
+
+test('App-ID geändert und alte App im selben Veröffentlichen gelöscht: Bilder bleiben im neuen Ordner erhalten', async () => {
+    const snap = await load();
+    const a = snap.projects.find((p) => p.id === 'app-a')!;
+    const renamed = { ...a, id: 'app-neu', folder: undefined, icon: '../app-a/icon.aaaaaaaaaa.png', screenshots: ['../app-a/screenshots/s1.png'] } as any;
+    const next = [renamed, ...snap.projects.filter((p) => p.id !== 'app-a')];
+    const changes = await prepareChanges(snap.projects, next, snap.baseShas);
+    assert.deepEqual(changes.map((c) => c.kind).sort(), ['delete', 'upsert']);
+    const res = await publishChanges(ctx, TARGETS, changes, 'msg');
+    assert.ok(res.ok);
+
+    for (const [branch, prefix] of [['main', 'public/projects/'], ['gh-pages', 'projects/']] as const) {
+        const files = gh.files(branch);
+        const idx = indexOf(branch, prefix);
+        assert.deepEqual(idx.map((e) => e.id).sort(), ['app-b', 'app-neu']);
+        const folder = idx.find((e) => e.id === 'app-neu').folder;
+        assert.deepEqual([...files.get(`${prefix}${folder}/icon.aaaaaaaaaa.png`)!], PNG_A);
+        assert.deepEqual([...files.get(`${prefix}${folder}/screenshots/s1.png`)!], PNG_B);
+        assert.ok(![...files.keys()].some((p) => p.startsWith(`${prefix}app-a/`)), 'alter Ordner ist weg');
+    }
+});

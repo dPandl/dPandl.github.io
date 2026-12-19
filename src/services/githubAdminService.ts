@@ -313,6 +313,12 @@ export interface PreparedChange {
     projektJson?: string;
     project?: Project;
     newFiles: { rel: string; bytes: Uint8Array }[];
+    /**
+     * Bilder einer anderen App (Verweis "../<ordner>/<datei>", entsteht bei geänderter App-ID). Sie werden beim
+     * Veröffentlichen in den eigenen Ordner übernommen (vorhandener Blob, keine neue Datei), sodass jeder
+     * App-Ordner eigenständig bleibt.
+     */
+    copyFiles: { fromFolder: string; rel: string }[];
     /** Dateien (relativ zum App-Ordner), die nicht mehr referenziert werden und gelöscht werden sollen. */
     removeFiles: string[];
 }
@@ -350,6 +356,23 @@ export async function normalizeImages(project: Project): Promise<{ project: Proj
     return { project: copy, newFiles: [...files].map(([rel, bytes]) => ({ rel, bytes })) };
 }
 
+const FOREIGN_REF_RE = /^\.\.\/([^/]+)\/(.+)$/;
+
+/** Ersetzt Verweise "../<ordner>/<datei>" durch den Dateinamen im eigenen Ordner und merkt sich die Quellen. */
+function localizeForeignImages(project: Project): { project: Project; copyFiles: { fromFolder: string; rel: string }[] } {
+    const copies = new Map<string, { fromFolder: string; rel: string }>();
+    const local = (value: string): string => {
+        const m = typeof value === 'string' ? FOREIGN_REF_RE.exec(value) : null;
+        if (!m || !isImageFileRef(value)) return value;
+        copies.set(`${m[1]}/${m[2]}`, { fromFolder: m[1], rel: m[2] });
+        return m[2];
+    };
+    const copy: Project = { ...project };
+    if (typeof copy.icon === 'string' && copy.icon) copy.icon = local(copy.icon);
+    if (Array.isArray(copy.screenshots)) copy.screenshots = copy.screenshots.map(local);
+    return { project: copy, copyFiles: [...copies.values()] };
+}
+
 /** Vergleicht Entwurf mit Ausgangsstand und bereitet alle Änderungen zum Schreiben vor. */
 export async function prepareChanges(original: Project[], current: Project[], baseShas: Record<string, string> = {}): Promise<PreparedChange[]> {
     const changes: PreparedChange[] = [];
@@ -363,7 +386,9 @@ export async function prepareChanges(original: Project[], current: Project[], ba
         const orig = original.find((o) => o.id === curr.id);
         if (orig && sameProject(strip(orig), strip(curr))) continue;
 
-        const { project, newFiles } = await normalizeImages(curr);
+        const normalized = await normalizeImages(curr);
+        const { newFiles } = normalized;
+        const { project, copyFiles } = localizeForeignImages(normalized.project);
         const keep = new Set(ownFileRefs(project));
         const removeFiles = [...new Set(ownFileRefs(orig))].filter((f) => !keep.has(f));
         const folder = orig ? orig.folder || curr.folder : curr.folder;
@@ -377,6 +402,7 @@ export async function prepareChanges(original: Project[], current: Project[], ba
             projektJson: serializeProject(project),
             project,
             newFiles,
+            copyFiles,
             removeFiles
         });
     }
@@ -391,6 +417,7 @@ export async function prepareChanges(original: Project[], current: Project[], ba
             isNew: false,
             baseSha: orig.folder ? baseShas[orig.folder] : undefined,
             newFiles: [],
+            copyFiles: [],
             removeFiles: []
         });
     }
@@ -424,6 +451,8 @@ interface PlanItem {
     /** undefined = Löschung */
     content?: Uint8Array;
     sha?: string;
+    /** Vorhandener Blob, der unter neuem Pfad übernommen wird (kein Upload). */
+    reuseSha?: string;
 }
 
 const encoder = new TextEncoder();
@@ -434,7 +463,8 @@ async function applyToTarget(
     changes: PreparedChange[],
     message: string,
     primary: boolean,
-    blobCache: Map<string, string>
+    blobCache: Map<string, string>,
+    copySources: Map<string, string>
 ): Promise<TargetResult> {
     const { prefix, branch } = target;
 
@@ -519,6 +549,17 @@ async function applyToTarget(
             }
 
             for (const f of ch.newFiles) await putFile(`${folder}/${f.rel}`, f.bytes);
+            for (const c of ch.copyFiles || []) {
+                const key = `${c.fromFolder}/${c.rel}`;
+                const found = state.entries.get(prefix + key)?.sha;
+                if (found) copySources.set(key, found);
+                const src = found ?? copySources.get(key); // Blob-SHAs gelten repo-weit, also auch von main nach gh-pages
+                if (!src) {
+                    throw new Error(`Das Bild "${c.rel}" der App "${c.fromFolder}" wurde inzwischen auf GitHub entfernt und kann nicht übernommen werden.`);
+                }
+                const full = `${prefix}${folder}/${c.rel}`;
+                if (state.entries.get(full)?.sha !== src) plan.set(full, { path: full, reuseSha: src });
+            }
             await putFile(`${folder}/projekt.json`, jsonBytes);
             for (const rel of ch.removeFiles) removeFile(`${folder}/${rel}`);
 
@@ -552,7 +593,7 @@ async function applyToTarget(
                 path: i.path,
                 mode: '100644',
                 type: 'blob',
-                sha: i.content ? blobCache.get(i.sha!) : null
+                sha: i.content ? blobCache.get(i.sha!) : i.reuseSha ?? null
             }))
         });
         const commit = await gh(ctx, 'POST', '/git/commits', { message, tree: tree.sha, parents: [state.commitSha] });
@@ -583,11 +624,12 @@ async function applyToTarget(
 export async function publishChanges(ctx: GhContext, targets: BranchTarget[], changes: PreparedChange[], message: string): Promise<PublishResult> {
     const results: TargetResult[] = [];
     const blobCache = new Map<string, string>();
+    const copySources = new Map<string, string>();
 
     for (let i = 0; i < targets.length; i++) {
         const target = targets[i];
         try {
-            results.push(await applyToTarget(ctx, target, changes, message, i === 0, blobCache));
+            results.push(await applyToTarget(ctx, target, changes, message, i === 0, blobCache, copySources));
         } catch (err: any) {
             if (i === 0) throw err;
             results.push({ branch: target.branch, status: 'error', error: err?.message || String(err) });
