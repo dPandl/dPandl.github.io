@@ -6,7 +6,7 @@
 // Altes Format: komplette App-Liste mit Base64-Bildern – wird weiter gelesen.
 
 import type { Project } from '../data/projects';
-import { contentHash, iconFileName, isDataUrl, isImageFileRef, parseDataUrl, sameProject, screenshotFileName } from '../shared/projectModel.js';
+import { stableStringify, contentHash, iconFileName, isDataUrl, isImageFileRef, parseDataUrl, sameProject, screenshotFileName } from '../shared/projectModel.js';
 
 export const DRAFT_STORAGE_KEY = 'by_dp_admin_draft_projects';
 
@@ -15,6 +15,25 @@ interface DraftV2 {
     order: string[];
     changed: Project[];
     deleted: string[];
+    /** Fingerabdruck der Ausgangsfassung je geänderter, bereits bestehender App (zur Erkennung fremder Änderungen). */
+    bases?: Record<string, string>;
+}
+
+/** Kurzer Fingerabdruck der Daten einer App (ohne Ordner/Lade-Markierung). */
+function fingerprint(p: Project): string {
+    const copy: any = { ...p };
+    delete copy.summaryOnly;
+    delete copy.folder;
+    const text = stableStringify(copy);
+    let h = 5381;
+    for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+    return `${text.length}:${(h >>> 0).toString(36)}`;
+}
+
+let lastConflicts: string[] = [];
+/** Titel der Apps, deren Entwurf beim letzten loadDraft verworfen wurde, weil sie inzwischen auf GitHub geändert wurden. */
+export function getDraftConflicts(): string[] {
+    return lastConflicts;
 }
 
 const withoutMarker = (p: Project): Project => {
@@ -25,10 +44,18 @@ const withoutMarker = (p: Project): Project => {
 
 export function buildDraft(list: Project[], original: Project[]): DraftV2 {
     const origById = new Map(original.map((o) => [o.id, o]));
+    // Nur aus index.json geladene Kurzfassungen (summaryOnly) sind nie eine Änderung: ihnen fehlen die Details
+    const changed = list.filter((p) => !p.summaryOnly && (!origById.has(p.id) || !sameProject(withoutMarker(origById.get(p.id)!), withoutMarker(p))));
+    const bases: Record<string, string> = {};
+    changed.forEach((p) => {
+        const o = origById.get(p.id);
+        if (o && !o.summaryOnly) bases[p.id] = fingerprint(o);
+    });
     return {
         v: 2,
         order: list.map((p) => p.id),
-        changed: list.filter((p) => !origById.has(p.id) || !sameProject(withoutMarker(origById.get(p.id)!), withoutMarker(p))).map(withoutMarker),
+        changed: changed.map(withoutMarker),
+        bases,
         deleted: original.filter((o) => !list.some((p) => p.id === o.id)).map((o) => o.id)
     };
 }
@@ -104,7 +131,17 @@ export async function loadDraft(original: Project[]): Promise<Project[] | null> 
         if (parsed && parsed.v === 2 && Array.isArray(parsed.changed) && Array.isArray(parsed.deleted) && Array.isArray(parsed.order)) {
             const draft = parsed as DraftV2;
             const byId = new Map<string, Project>(original.map((o) => [o.id, o]));
-            draft.changed.forEach((c) => byId.set(c.id, c));
+            lastConflicts = [];
+            draft.changed.forEach((c) => {
+                const base = draft.bases?.[c.id];
+                const current = origById.get(c.id);
+                // Die App wurde seit dem Entwurf auf GitHub geändert: Entwurf nicht darüberlegen (fremde Änderung bliebe sonst verloren)
+                if (base && current && !current.summaryOnly && fingerprint(current) !== base) {
+                    lastConflicts.push(c.title || c.id);
+                    return;
+                }
+                byId.set(c.id, c);
+            });
             draft.deleted.forEach((id) => byId.delete(id));
             const list: Project[] = [];
             draft.order.forEach((id) => {

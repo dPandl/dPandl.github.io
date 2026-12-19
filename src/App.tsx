@@ -23,7 +23,7 @@ import {
     PreparedChange
 } from './services/githubAdminService';
 import { getAdminTargets, getAdminTestBranch } from './services/adminConfig';
-import { saveDraft, loadDraft, clearDraft } from './utils/drafts';
+import { saveDraft, loadDraft, clearDraft, getDraftConflicts } from './utils/drafts';
 
 type ModalType = 'impressum' | 'datenschutz' | 'adminLogin' | 'projectForm' | 'confirmDelete' | null;
 export type PageType = 'home' | 'apps';
@@ -77,6 +77,10 @@ const App: React.FC = () => {
             setAdminWarning(isAdminLoggedIn() ? getAdminLoadError() : null);
             const restored = options.restoreDraft && isAdminLoggedIn() ? await loadDraft(data) : null;
             setProjectList(restored ?? data);
+            const conflicts = restored ? getDraftConflicts() : [];
+            if (conflicts.length > 0) {
+                setDraftWarning(`Der Entwurf für ${conflicts.map(c => `„${c}“`).join(', ')} wurde verworfen, weil die App inzwischen auf GitHub geändert wurde. Es gilt der Stand von GitHub.`);
+            }
             setLoadError(null);
             return true;
         } catch (err: any) {

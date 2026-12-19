@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { saveDraft, loadDraft, clearDraft, buildDraft, DRAFT_STORAGE_KEY } from '../src/utils/drafts.ts';
+import { saveDraft, loadDraft, clearDraft, buildDraft, getDraftConflicts, DRAFT_STORAGE_KEY } from '../src/utils/drafts.ts';
 import { contentHash, iconFileName } from '../src/shared/projectModel.js';
 
 class MemoryStorage {
@@ -78,4 +78,17 @@ test('Kaputter Entwurf wird ignoriert; clearDraft räumt auf', async () => {
     assert.equal(await loadDraft([app('a')]), null);
     clearDraft();
     assert.equal(storage.getItem(DRAFT_STORAGE_KEY), null);
+});
+
+test('Entwurf wird nicht über eine inzwischen auf GitHub geänderte App gelegt; Kurzfassungen werden nie als Änderung gespeichert', async () => {
+    const mk = (id: string, tagline: string, extra: any = {}) => ({ id, title: `T ${id}`, tagline, description: '', color: '#000', category: 'x', version: '1', releaseDate: '', updatedDate: '', ...extra });
+    const original = [mk('a', 'alt'), mk('b', 'b')] as any[];
+    saveDraft([mk('a', 'meine Änderung'), original[1]] as any[], original);
+    const newer = [mk('a', 'fremde Änderung'), mk('b', 'b')] as any[];
+    const restored = (await loadDraft(newer))!;
+    assert.equal(restored.find((p: any) => p.id === 'a')!.tagline, 'fremde Änderung');
+    assert.deepEqual(getDraftConflicts(), ['T a']);
+
+    const summaries = [mk('a', 'alt', { summaryOnly: true, isFeatured: false })] as any[];
+    assert.deepEqual(buildDraft(summaries, [mk('a', 'alt', { summaryOnly: true })] as any[]).changed, []);
 });

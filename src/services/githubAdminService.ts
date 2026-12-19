@@ -383,6 +383,7 @@ export async function prepareChanges(original: Project[], current: Project[], ba
     };
 
     for (const curr of current) {
+        if (curr.summaryOnly) continue; // Kurzfassung aus index.json: ohne Details nie schreiben
         const orig = original.find((o) => o.id === curr.id);
         if (orig && sameProject(strip(orig), strip(curr))) continue;
 

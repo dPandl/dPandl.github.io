@@ -149,7 +149,7 @@ const AppDetailPage: React.FC<AppDetailPageProps> = ({ app: appSummary, onBack, 
                                 <div className="flex items-center gap-2 w-full">
                                     <button
                                         onClick={() => onEditApp && onEditApp(app)}
-                                        disabled={detailsLoading}
+                                        disabled={detailStatus !== 'ready'}
                                         className="flex-1 px-4 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
                                     >
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -160,7 +160,7 @@ const AppDetailPage: React.FC<AppDetailPageProps> = ({ app: appSummary, onBack, 
 
                                     <button
                                         onClick={() => onDeleteApp && onDeleteApp(app)}
-                                        disabled={detailsLoading}
+                                        disabled={detailStatus !== 'ready'}
                                         className="px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
                                     >
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
