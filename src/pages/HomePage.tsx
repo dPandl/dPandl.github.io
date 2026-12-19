@@ -15,9 +15,12 @@ function parseGermanDate(dateStr: string): number {
 
 const HomePage: React.FC = () => {
     const [recentlyUpdatedProjects, setRecentlyUpdatedProjects] = useState<Project[]>([]);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         let isMounted = true;
+        setLoadFailed(false);
         fetchProjects().then(data => {
             if (!isMounted) return;
             // Sort by updatedDate descending (newest first)
@@ -28,9 +31,11 @@ const HomePage: React.FC = () => {
             });
             // Pick top 3
             setRecentlyUpdatedProjects(sorted.slice(0, 3));
+        }).catch(() => {
+            if (isMounted) setLoadFailed(true);
         });
         return () => { isMounted = false; };
-    }, []);
+    }, [attempt]);
 
     const handleSelectApp = (appId: string) => {
         window.location.hash = `#app/${appId}`;
@@ -84,7 +89,17 @@ const HomePage: React.FC = () => {
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                        {recentlyUpdatedProjects.length === 0 ? (
+                        {loadFailed ? (
+                            <div className="md:col-span-3 text-center py-10">
+                                <p className="text-gray-600 dark:text-gray-400 mb-4">Die Apps konnten nicht geladen werden.</p>
+                                <button
+                                    onClick={() => setAttempt((n) => n + 1)}
+                                    className="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white font-semibold text-sm shadow-sm transition-all"
+                                >
+                                    Erneut versuchen
+                                </button>
+                            </div>
+                        ) : recentlyUpdatedProjects.length === 0 ? (
                             [1, 2, 3].map((i) => (
                                 <div key={i} className="bg-white dark:bg-gray-800/90 rounded-3xl p-6 border border-gray-200/80 dark:border-gray-700/80 shadow-lg animate-pulse h-64 flex flex-col justify-between">
                                     <div>

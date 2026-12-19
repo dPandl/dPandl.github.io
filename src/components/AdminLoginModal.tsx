@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Modal from './Modal';
-import { getAdminToken, setAdminToken, removeAdminToken, getFileFromGitHub } from '../services/githubAdminService';
+import { getAdminToken, setAdminToken, removeAdminToken, verifyAdminAccess } from '../services/githubAdminService';
+import { getAdminTargets } from '../services/adminConfig';
 
 interface AdminLoginModalProps {
     isOpen: boolean;
@@ -40,8 +41,8 @@ const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ isOpen, onClose, onLo
         }
 
         try {
-            // Validate token against GitHub API
-            await getFileFromGitHub(cleanToken);
+            // Token, Schreibrechte und Zielbranches (im Testmodus nur der Testbranch) prüfen
+            await verifyAdminAccess(cleanToken, getAdminTargets());
             setAdminToken(cleanToken);
             setCurrentToken(cleanToken);
             setSuccessMsg('Erfolgreich angemeldet! Der Admin-Modus ist nun aktiv.');

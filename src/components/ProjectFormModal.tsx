@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Modal from './Modal';
-import { Project, PlatformSupport } from '../data/projects';
+import { Project, PlatformSupport, resolveImage, embedImages } from '../data/projects';
+import { isImageFileRef } from '../shared/projectModel.js';
 
 interface ProjectFormModalProps {
     isOpen: boolean;
@@ -152,15 +153,20 @@ const ProjectFormModal: React.FC<ProjectFormModalProps> = ({ isOpen, onClose, on
     };
 
     // JSON Export & Import Helpers
-    const handleCopyJson = () => {
-        const jsonStr = JSON.stringify(formData, null, 2);
-        navigator.clipboard.writeText(jsonStr);
-        setCopiedJson(true);
-        setTimeout(() => setCopiedJson(false), 2500);
+    // Export mit eingebetteten Bildern (Daten-URLs), damit das JSON eigenständig an eine KI weitergegeben werden kann
+    const handleCopyJson = async () => {
+        const jsonStr = JSON.stringify(await embedImages(formData), null, 2);
+        try {
+            await navigator.clipboard.writeText(jsonStr);
+            setCopiedJson(true);
+            setTimeout(() => setCopiedJson(false), 2500);
+        } catch (err) {
+            console.warn('Kopieren in die Zwischenablage fehlgeschlagen:', err);
+        }
     };
 
-    const handleDownloadJson = () => {
-        const jsonStr = JSON.stringify(formData, null, 2);
+    const handleDownloadJson = async () => {
+        const jsonStr = JSON.stringify(await embedImages(formData), null, 2);
         const blob = new Blob([jsonStr], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -178,9 +184,11 @@ const ProjectFormModal: React.FC<ProjectFormModalProps> = ({ isOpen, onClose, on
             throw new Error('Das JSON muss mindestens eine "id" oder einen "title" enthalten.');
         }
 
+        // Ordner und Lade-Markierung gehören nicht in importierte Daten
+        const { folder: _ignoredFolder, summaryOnly: _ignoredSummary, ...importable } = parsed;
         setFormData(prev => ({
             ...prev,
-            ...parsed,
+            ...importable,
             features: Array.isArray(parsed.features) ? parsed.features : prev.features || [],
             screenshots: Array.isArray(parsed.screenshots) ? parsed.screenshots : prev.screenshots || [],
             downloadUrls: parsed.downloadUrls ? { ...(prev.downloadUrls || {}), ...parsed.downloadUrls } : prev.downloadUrls
@@ -268,7 +276,19 @@ const ProjectFormModal: React.FC<ProjectFormModalProps> = ({ isOpen, onClose, on
         }
 
         try {
-            await onSave(formData);
+            let toSave: Project = formData;
+            if (projectToEdit && projectToEdit.id !== formData.id) {
+                // Geänderte ID = neue App mit eigenem Ordner. Bilder der bisherigen App werden relativ mitreferenziert.
+                const oldFolder = projectToEdit.folder;
+                const reref = (v: string) => (oldFolder && isImageFileRef(v) && !v.startsWith('../') ? `../${oldFolder}/${v}` : v);
+                const { folder: _oldFolder, ...rest } = formData;
+                toSave = {
+                    ...rest,
+                    icon: formData.icon ? reref(formData.icon) : formData.icon,
+                    screenshots: (formData.screenshots || []).map(reref)
+                };
+            }
+            await onSave(toSave);
             onClose();
         } catch (err: any) {
             setErrorMsg(err.message || 'Fehler beim Übernehmen der App.');
@@ -676,7 +696,7 @@ const ProjectFormModal: React.FC<ProjectFormModalProps> = ({ isOpen, onClose, on
                     </label>
                     <div className="flex items-center gap-4">
                         {formData.icon ? (
-                            <img src={formData.icon} alt="Icon" className="w-14 h-14 rounded-2xl object-cover border border-gray-300 dark:border-gray-600 shrink-0" />
+                            <img src={resolveImage(formData, formData.icon)} alt="Icon" className="w-14 h-14 rounded-2xl object-cover border border-gray-300 dark:border-gray-600 shrink-0" />
                         ) : (
                             <div className="w-14 h-14 rounded-2xl bg-gray-200 dark:bg-gray-700 flex items-center justify-center text-gray-400 font-bold shrink-0">
                                 Logo
@@ -717,7 +737,7 @@ const ProjectFormModal: React.FC<ProjectFormModalProps> = ({ isOpen, onClose, on
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         {formData.screenshots?.map((src, idx) => (
                             <div key={idx} className="relative group rounded-xl overflow-hidden border border-gray-300 dark:border-gray-700 h-24 bg-black/20">
-                                <img src={src} alt={`Screenshot ${idx + 1}`} className="w-full h-full object-cover" />
+                                <img src={resolveImage(formData, src)} loading="lazy" alt={`Screenshot ${idx + 1}`} className="w-full h-full object-cover" />
                                 <button
                                     type="button"
                                     onClick={() => handleRemoveScreenshot(idx)}

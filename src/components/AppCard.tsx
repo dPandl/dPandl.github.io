@@ -1,5 +1,5 @@
 import React from 'react';
-import { Project } from '../data/projects';
+import { Project, resolveImage } from '../data/projects';
 import { hexToRgba, getHexGradient } from '../utils/colorUtils';
 
 interface AppCardProps {
@@ -37,7 +37,7 @@ const AppCard: React.FC<AppCardProps> = ({ app, onClick }) => {
                         className="w-16 h-16 rounded-2xl flex items-center justify-center text-white text-xl font-bold shadow-md shrink-0 group-hover:scale-105 transition-transform duration-300 overflow-hidden ring-1 ring-black/5 dark:ring-white/10"
                     >
                         {app.icon ? (
-                            <img src={app.icon} alt={app.title} className="w-full h-full object-cover rounded-2xl" />
+                            <img src={resolveImage(app, app.icon)} alt={app.title} loading="lazy" decoding="async" className="w-full h-full object-cover rounded-2xl" />
                         ) : (
                             app.title.substring(0, 2).toUpperCase()
                         )}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import AppCard from '../components/AppCard';
-import { fetchProjects, Project } from '../data/projects';
+import { fetchProjects, embedImages, resolveImage, Project } from '../data/projects';
 
 interface AppsPageProps {
     projects?: Project[];
@@ -9,6 +9,9 @@ interface AppsPageProps {
     isAdmin?: boolean;
     onAddNewApp?: () => void;
     onReloadProjects?: () => Promise<void> | void;
+    /** Fehlermeldung, wenn die App-Liste nicht geladen werden konnte */
+    loadError?: string | null;
+    onRetryLoad?: () => void;
 }
 
 const AppsPage: React.FC<AppsPageProps> = ({ 
@@ -17,7 +20,9 @@ const AppsPage: React.FC<AppsPageProps> = ({
     onSelectApp, 
     isAdmin, 
     onAddNewApp, 
-    onReloadProjects 
+    onReloadProjects,
+    loadError,
+    onRetryLoad
 }) => {
     const [projectList, setProjectList] = useState<Project[]>(propProjects || []);
     const [isLoading, setIsLoading] = useState<boolean>(propIsLoading ?? (propProjects ? propProjects.length === 0 : true));
@@ -59,15 +64,18 @@ const AppsPage: React.FC<AppsPageProps> = ({
     const handleReload = async () => {
         setIsReloading(true);
         if (onReloadProjects) {
+            // Der Eltern-Bereich lädt neu und gibt die Liste über die Props zurück
             await onReloadProjects();
+        } else {
+            const data = await fetchProjects(true);
+            setProjectList(data);
         }
-        const data = await fetchProjects(true);
-        setProjectList(data);
         setIsReloading(false);
     };
 
-    const handleExportAllJson = () => {
-        const jsonStr = JSON.stringify(projectList, null, 2);
+    const handleExportAllJson = async () => {
+        // Bilder werden zur eigenständigen Weitergabe als Daten-URLs eingebettet
+        const jsonStr = JSON.stringify(await Promise.all(projectList.map(embedImages)), null, 2);
         const blob = new Blob([jsonStr], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -188,7 +196,7 @@ const AppsPage: React.FC<AppsPageProps> = ({
                             <div className="w-24 h-24 sm:w-36 sm:h-36 rounded-3xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-4xl sm:text-5xl font-extrabold shadow-2xl shrink-0 overflow-hidden ring-1 ring-white/20">
                                 {featuredApp.icon ? (
                                     <img 
-                                        src={featuredApp.icon} 
+                                        src={resolveImage(featuredApp, featuredApp.icon)} 
                                         alt={featuredApp.title} 
                                         className="w-full h-full object-cover rounded-3xl" 
                                     />
@@ -316,6 +324,17 @@ const AppsPage: React.FC<AppsPageProps> = ({
                             </div>
                         </div>
                     ))}
+                </div>
+            ) : loadError && projectList.length === 0 ? (
+                <div className="max-w-xl mx-auto text-center py-12 px-4">
+                    <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1">Apps konnten nicht geladen werden</h3>
+                    <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">{loadError}</p>
+                    <button
+                        onClick={onRetryLoad}
+                        className="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white font-semibold text-sm shadow-sm transition-all"
+                    >
+                        Erneut versuchen
+                    </button>
                 </div>
             ) : filteredProjects.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-7xl mx-auto">

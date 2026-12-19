@@ -8,6 +8,12 @@ interface AdminPublishBarProps {
     onPublish: () => void;
     onDiscard: () => void;
     onOpenReview: () => void;
+    /** Testmodus: Name des Branches, auf den ausschließlich gelesen und geschrieben wird */
+    testBranch?: string | null;
+    /** Warnung, z. B. wenn der Entwurf nicht lokal gesichert werden konnte oder der GitHub-Stand fehlt */
+    warning?: string | null;
+    /** Veröffentlichung war nur teilweise erfolgreich und kann wiederholt werden */
+    incomplete?: boolean;
 }
 
 const AdminPublishBar: React.FC<AdminPublishBarProps> = ({
@@ -17,16 +23,32 @@ const AdminPublishBar: React.FC<AdminPublishBarProps> = ({
     publishSuccess,
     onPublish,
     onDiscard,
-    onOpenReview
+    onOpenReview,
+    testBranch,
+    warning,
+    incomplete
 }) => {
-    if (pendingCount === 0 && !publishSuccess && !publishError) {
+    const showMainBar = pendingCount > 0 || publishSuccess || Boolean(publishError) || Boolean(warning) || Boolean(incomplete);
+    if (!showMainBar && !testBranch) {
         return null;
     }
 
     return (
+        <div className="sticky top-0 z-40 w-full">
+        {testBranch && (
+            <div role="status" className="w-full bg-fuchsia-700 text-white border-b border-fuchsia-300/40 shadow-md">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs sm:text-sm text-center">
+                    <span className="px-2.5 py-0.5 rounded-md bg-white text-fuchsia-800 font-extrabold uppercase tracking-wider">Testmodus</span>
+                    <span>
+                        Der Admin liest und schreibt ausschließlich den Branch <strong className="font-mono">{testBranch}</strong> – nicht main oder gh-pages.
+                    </span>
+                </div>
+            </div>
+        )}
+        {showMainBar && (
         <aside 
             aria-label="Admin Statusleiste für ungespeicherte Änderungen"
-            className="sticky top-0 z-40 w-full bg-gradient-to-r from-amber-500/95 via-orange-500/95 to-amber-600/95 text-white shadow-xl backdrop-blur-md border-b border-amber-300/30 transition-all duration-300"
+            className="w-full bg-gradient-to-r from-amber-500/95 via-orange-500/95 to-amber-600/95 text-white shadow-xl backdrop-blur-md border-b border-amber-300/30 transition-all duration-300"
         >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div className="flex items-center gap-3 text-center sm:text-left">
@@ -42,17 +64,28 @@ const AdminPublishBar: React.FC<AdminPublishBarProps> = ({
                     <div>
                         {publishSuccess ? (
                             <p className="font-bold text-sm sm:text-base text-white">
-                                Alle Änderungen wurden erfolgreich auf GitHub committet!
+                                {testBranch
+                                    ? `Alle Änderungen wurden erfolgreich auf den Testbranch ${testBranch} committet!`
+                                    : 'Alle Änderungen wurden erfolgreich auf GitHub committet (main und gh-pages)!'}
                             </p>
                         ) : (
                             <>
                                 <p className="font-bold text-sm sm:text-base leading-tight">
-                                    {pendingCount} ungespeicherte {pendingCount === 1 ? 'Änderung' : 'Änderungen'} im Entwurf
+                                    {incomplete && pendingCount === 0
+                                        ? 'Veröffentlichung unvollständig'
+                                        : `${pendingCount} ungespeicherte ${pendingCount === 1 ? 'Änderung' : 'Änderungen'} im Entwurf`}
                                 </p>
                                 <p className="text-xs text-amber-100 opacity-90">
-                                    Änderungen sind sofort sichtbar. Klicke auf Veröffentlichen, um sie als einen Commit auf GitHub zu sichern.
+                                    {incomplete && pendingCount === 0
+                                        ? 'Klicke auf Veröffentlichen, um den fehlgeschlagenen Teil zu wiederholen.'
+                                        : 'Änderungen sind sofort sichtbar. Klicke auf Veröffentlichen, um sie als einen Commit auf GitHub zu sichern.'}
                                 </p>
                             </>
+                        )}
+                        {warning && (
+                            <p className="text-xs text-white font-semibold mt-0.5 bg-black/30 px-2 py-0.5 rounded">
+                                Hinweis: {warning}
+                            </p>
                         )}
                         {publishError && (
                             <p className="text-xs text-red-100 font-semibold mt-0.5 bg-red-900/40 px-2 py-0.5 rounded">
@@ -116,6 +149,8 @@ const AdminPublishBar: React.FC<AdminPublishBarProps> = ({
                 </div>
             </div>
         </aside>
+        )}
+        </div>
     );
 };
 

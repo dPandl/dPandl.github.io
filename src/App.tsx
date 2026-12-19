@@ -13,10 +13,17 @@ import ProjectFormModal from './components/ProjectFormModal';
 import ConfirmDeleteModal from './components/ConfirmDeleteModal';
 import AdminPublishBar from './components/AdminPublishBar';
 import ReviewChangesModal from './components/ReviewChangesModal';
-import { initialProjects, fetchProjects, invalidateProjectsCache, Project } from './data/projects';
-import { isAdminLoggedIn, commitProjectsToGitHub } from './services/githubAdminService';
-
-const DRAFT_STORAGE_KEY = 'by_dp_admin_draft_projects';
+import { initialProjects, fetchProjects, invalidateProjectsCache, getAdminLoadError, Project } from './data/projects';
+import {
+    isAdminLoggedIn,
+    getAdminToken,
+    getLastSnapshot,
+    prepareChanges,
+    publishChanges,
+    PreparedChange
+} from './services/githubAdminService';
+import { getAdminTargets, getAdminTestBranch } from './services/adminConfig';
+import { saveDraft, loadDraft, clearDraft } from './utils/drafts';
 
 type ModalType = 'impressum' | 'datenschutz' | 'adminLogin' | 'projectForm' | 'confirmDelete' | null;
 export type PageType = 'home' | 'apps';
@@ -51,35 +58,47 @@ const App: React.FC = () => {
     const [publishError, setPublishError] = useState<string | null>(null);
     const [publishSuccess, setPublishSuccess] = useState<boolean>(false);
     const [isReviewOpen, setIsReviewOpen] = useState<boolean>(false);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [adminWarning, setAdminWarning] = useState<string | null>(null);
+    const [draftWarning, setDraftWarning] = useState<string | null>(null);
+    const [incompletePublish, setIncompletePublish] = useState<boolean>(false);
     const savedScrollPos = React.useRef<number>(0);
+    // Änderungen, die nur auf main, aber nicht auf gh-pages angekommen sind (für einen erneuten Versuch)
+    const retryChangesRef = React.useRef<PreparedChange[] | null>(null);
+    const testBranch = getAdminTestBranch();
+
+    // Lädt die App-Liste (öffentlich: nur index.json, als Admin: vollständiger Stand von GitHub)
+    // und stellt bei Bedarf den Entwurf wieder her.
+    const loadAll = async (options: { force: boolean; restoreDraft: boolean }): Promise<boolean> => {
+        try {
+            if (options.force) invalidateProjectsCache();
+            const data = await fetchProjects(options.force);
+            setOriginalProjects(data);
+            setAdminWarning(isAdminLoggedIn() ? getAdminLoadError() : null);
+            const restored = options.restoreDraft && isAdminLoggedIn() ? await loadDraft(data) : null;
+            setProjectList(restored ?? data);
+            setLoadError(null);
+            return true;
+        } catch (err: any) {
+            setLoadError(err?.message || 'Die Apps konnten nicht geladen werden.');
+            return false;
+        }
+    };
+
+    const retryLoad = async () => {
+        setIsLoading(true);
+        await loadAll({ force: true, restoreDraft: true });
+        setIsLoading(false);
+    };
 
     useEffect(() => {
         let isMounted = true;
         setIsLoading(true);
-        fetchProjects().then(data => {
-            if (isMounted) {
-                setOriginalProjects(data);
-                // Entwurf aus dem localStorage wiederherstellen, falls vorhanden
-                const savedDraft = localStorage.getItem(DRAFT_STORAGE_KEY);
-                if (savedDraft && isAdminLoggedIn()) {
-                    try {
-                        const parsed = JSON.parse(savedDraft);
-                        if (Array.isArray(parsed) && parsed.length > 0) {
-                            setProjectList(parsed);
-                            setIsLoading(false);
-                            return;
-                        }
-                    } catch (e) {
-                        console.warn('Fehler beim Laden des Admin-Entwurfs:', e);
-                    }
-                }
-                setProjectList(data);
-                setIsLoading(false);
-            }
-        }).catch(() => {
+        loadAll({ force: false, restoreDraft: true }).finally(() => {
             if (isMounted) setIsLoading(false);
         });
         return () => { isMounted = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     useEffect(() => {
@@ -173,6 +192,16 @@ const App: React.FC = () => {
         return () => window.removeEventListener('beforeunload', handleBeforeUnload);
     }, [pendingCount, isAdmin]);
 
+    // Entwurf sichern. Ein volles localStorage darf Änderungen nicht still verlieren: dann Warnung anzeigen.
+    const persistDraft = (list: Project[]) => {
+        const result = saveDraft(list, originalProjects);
+        setDraftWarning(
+            result.ok
+                ? null
+                : 'Der Entwurf konnte nicht lokal gesichert werden (Browser-Speicher voll). Änderungen bleiben nur bis zum Schließen oder Neuladen der Seite erhalten – bitte jetzt veröffentlichen.'
+        );
+    };
+
     // Admin Handlers (Sofortige lokale Speicherung ohne Netzwerkblockade)
     const handleSaveProject = (projectToSave: Project) => {
         try {
@@ -193,11 +222,7 @@ const App: React.FC = () => {
             }
 
             setProjectList(updatedList);
-            try {
-                localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(updatedList));
-            } catch (e) {
-                console.warn('Draft konnte nicht im localStorage gespeichert werden:', e);
-            }
+            persistDraft(updatedList);
             setPublishError(null);
             setPublishSuccess(false);
             closeModal();
@@ -211,9 +236,7 @@ const App: React.FC = () => {
         if (!deletingProject) return;
         const updatedList = projectList.filter(p => p.id !== deletingProject.id);
         setProjectList(updatedList);
-        try {
-            localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(updatedList));
-        } catch (e) {}
+        persistDraft(updatedList);
         setPublishError(null);
         setPublishSuccess(false);
         closeModal();
@@ -240,41 +263,60 @@ const App: React.FC = () => {
             }
         }
         setProjectList(updatedList);
-        try {
-            localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(updatedList));
-        } catch (e) {}
+        persistDraft(updatedList);
     };
 
     const handlePublishToGitHub = async () => {
         setIsPublishing(true);
         setPublishError(null);
+        setPublishSuccess(false);
         try {
-            const changedNames: string[] = [];
-            projectList.forEach(p => {
-                const orig = originalProjects.find(o => o.id === p.id);
-                if (!orig) {
-                    changedNames.push(`Neu: ${p.title}`);
-                } else if (JSON.stringify(orig) !== JSON.stringify(p)) {
-                    changedNames.push(`Update: ${p.title}`);
-                }
-            });
-            originalProjects.forEach(o => {
-                if (!projectList.some(p => p.id === o.id)) {
-                    changedNames.push(`Entfernt: ${o.title}`);
-                }
-            });
+            const token = getAdminToken();
+            if (!token) throw new Error('Kein Admin Access Token vorhanden. Bitte melde dich an.');
+            const snapshot = getLastSnapshot();
+            if (!snapshot) {
+                throw new Error(
+                    `Der aktuelle Stand konnte nicht von GitHub geladen werden${adminWarning ? ` (${adminWarning})` : ''}. ` +
+                    'Veröffentlichen ist erst nach erfolgreichem „Neu laden“ möglich.'
+                );
+            }
 
-            const summary = changedNames.slice(0, 3).join(', ') + (changedNames.length > 3 ? ` (+${changedNames.length - 3})` : '');
-            const commitMessage = `Web Admin: ${summary || `${pendingCount} Änderungen`}`;
-            
-            await commitProjectsToGitHub(projectList, commitMessage);
-            setOriginalProjects(projectList);
-            try {
-                localStorage.removeItem(DRAFT_STORAGE_KEY);
-            } catch (e) {}
-            invalidateProjectsCache();
-            setPublishSuccess(true);
-            setTimeout(() => setPublishSuccess(false), 5000);
+            // Neue Änderungen + ggf. noch ausstehender Teil einer früheren, unvollständigen Veröffentlichung
+            const fresh = await prepareChanges(originalProjects, projectList, snapshot.baseShas);
+            const pending = (retryChangesRef.current || []).filter(c => !fresh.some(f => f.id === c.id));
+            const changes = [...pending, ...fresh];
+            if (changes.length === 0) {
+                setPublishError('Es gibt keine Änderungen zum Veröffentlichen.');
+                return;
+            }
+
+            const names = changes.map(c => (c.kind === 'delete' ? `Entfernt: ${c.title}` : c.isNew ? `Neu: ${c.title}` : `Update: ${c.title}`));
+            const summary = names.slice(0, 3).join(', ') + (names.length > 3 ? ` (+${names.length - 3})` : '');
+            const commitMessage = `Web Admin: ${summary}`;
+
+            const result = await publishChanges({ token }, getAdminTargets(), changes, commitMessage);
+            retryChangesRef.current = result.ok ? null : changes;
+            setIncompletePublish(!result.ok);
+
+            // Danach den tatsächlichen Stand von GitHub laden (Bilder sind jetzt echte Dateien, sofort sichtbar)
+            clearDraft();
+            setDraftWarning(null);
+            const reloaded = await loadAll({ force: true, restoreDraft: false });
+
+            const failed = result.results.filter(r => r.status === 'error');
+            if (failed.length > 0) {
+                setPublishError(
+                    `Nur teilweise veröffentlicht: Auf „${result.results[0].branch}“ gespeichert, aber NICHT auf ` +
+                    `${failed.map(f => `„${f.branch}“ (${f.error})`).join(', ')}. ` +
+                    'Die Live-Seite ist noch nicht aktualisiert. Erneut auf „Auf GitHub veröffentlichen“ klicken, um es zu wiederholen ' +
+                    '(sonst zieht der nächste Deploy gh-pages aus main nach).'
+                );
+            } else if (!reloaded) {
+                setPublishError('Veröffentlicht, aber der neue Stand konnte nicht geladen werden. Bitte „Neu laden“ klicken.');
+            } else {
+                setPublishSuccess(true);
+                setTimeout(() => setPublishSuccess(false), 5000);
+            }
         } catch (err: any) {
             setPublishError(err.message || 'Veröffentlichung auf GitHub fehlgeschlagen.');
         } finally {
@@ -285,9 +327,8 @@ const App: React.FC = () => {
     const handleDiscardChanges = () => {
         if (window.confirm('Möchtest du wirklich alle ungespeicherten Entwurfs-Änderungen verwerfen? Alle Apps werden auf den Stand von GitHub zurückgesetzt.')) {
             setProjectList(originalProjects);
-            try {
-                localStorage.removeItem(DRAFT_STORAGE_KEY);
-            } catch (e) {}
+            clearDraft();
+            setDraftWarning(null);
             setPublishError(null);
             setPublishSuccess(false);
             setIsReviewOpen(false);
@@ -299,15 +340,21 @@ const App: React.FC = () => {
             const confirmed = window.confirm('Du hast noch ungespeicherte Entwürfe. Wenn du die Daten von GitHub neu lädst, gehen diese verloren. Fortfahren?');
             if (!confirmed) return;
         }
-        invalidateProjectsCache();
-        const data = await fetchProjects(true);
-        setOriginalProjects(data);
-        setProjectList(data);
-        try {
-            localStorage.removeItem(DRAFT_STORAGE_KEY);
-        } catch (e) {}
+        retryChangesRef.current = null;
+        setIncompletePublish(false);
+        clearDraft();
+        setDraftWarning(null);
+        await loadAll({ force: true, restoreDraft: false });
         setPublishError(null);
         setIsReviewOpen(false);
+    };
+
+    // Nach An-/Abmelden den passenden Datenstand laden (Admin: vollständig von GitHub, sonst öffentlicher Index)
+    const handleAuthChange = async (loggedIn: boolean) => {
+        setIsAdmin(loggedIn);
+        setIsLoading(true);
+        await loadAll({ force: true, restoreDraft: loggedIn });
+        setIsLoading(false);
     };
 
     const selectedApp: Project | undefined = route.selectedAppId 
@@ -330,6 +377,9 @@ const App: React.FC = () => {
                     onPublish={handlePublishToGitHub}
                     onDiscard={handleDiscardChanges}
                     onOpenReview={() => setIsReviewOpen(true)}
+                    testBranch={testBranch}
+                    warning={draftWarning || adminWarning}
+                    incomplete={incompletePublish}
                 />
             )}
 
@@ -345,6 +395,8 @@ const App: React.FC = () => {
                             openModal('projectForm');
                         }}
                         onReloadProjects={handleReloadProjects}
+                        loadError={loadError}
+                        onRetryLoad={retryLoad}
                         onSelectApp={(app) => {
                             window.location.hash = `#app/${app.id}`;
                         }}
@@ -386,8 +438,8 @@ const App: React.FC = () => {
             <AdminLoginModal
                 isOpen={activeModal === 'adminLogin'}
                 onClose={closeModal}
-                onLoginSuccess={() => setIsAdmin(true)}
-                onLogout={() => setIsAdmin(false)}
+                onLoginSuccess={() => handleAuthChange(true)}
+                onLogout={() => handleAuthChange(false)}
             />
             <ProjectFormModal
                 isOpen={activeModal === 'projectForm'}

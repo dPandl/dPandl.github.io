@@ -207,7 +207,7 @@ const ReviewChangesModal: React.FC<ReviewChangesModalProps> = ({
 
                                 {item.type === 'deleted' && (
                                     <p className="text-xs text-rose-500/90 font-medium">
-                                        Diese App wird vollständig aus der Liste auf GitHub gelöscht.
+                                        Diese App wird samt Ordner und Bildern auf GitHub gelöscht.
                                     </p>
                                 )}
                             </div>

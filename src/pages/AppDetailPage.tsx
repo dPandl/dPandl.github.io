@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import ReactDOM from 'react-dom';
-import { Project } from '../data/projects';
+import { Project, resolveImage, embedImages } from '../data/projects';
+import { useProjectDetail } from '../hooks/useProjectDetail';
 import { useDeviceType } from '../hooks/useDeviceType';
 import { getHexGradient } from '../utils/colorUtils';
 
@@ -12,20 +13,28 @@ interface AppDetailPageProps {
     onDeleteApp?: (app: Project) => void;
 }
 
-const AppDetailPage: React.FC<AppDetailPageProps> = ({ app, onBack, isAdmin, onEditApp, onDeleteApp }) => {
+const AppDetailPage: React.FC<AppDetailPageProps> = ({ app: appSummary, onBack, isAdmin, onEditApp, onDeleteApp }) => {
+    // Aus index.json stammende Apps werden hier um die Details (Screenshots, Downloads …) ergänzt
+    const { project: app, status: detailStatus, error: detailError, retry: retryDetail } = useProjectDetail(appSummary);
+    const detailsLoading = detailStatus === 'loading';
     const { isMobile } = useDeviceType();
     const [selectedScreenshotIndex, setSelectedScreenshotIndex] = useState<number | null>(null);
     const [copiedJson, setCopiedJson] = useState<boolean>(false);
 
-    const handleCopyAppJson = () => {
-        const jsonStr = JSON.stringify(app, null, 2);
-        navigator.clipboard.writeText(jsonStr);
-        setCopiedJson(true);
-        setTimeout(() => setCopiedJson(false), 2500);
+    // Export mit eingebetteten Bildern (Daten-URLs), damit das JSON eigenständig an eine KI weitergegeben werden kann
+    const handleCopyAppJson = async () => {
+        const jsonStr = JSON.stringify(await embedImages(app), null, 2);
+        try {
+            await navigator.clipboard.writeText(jsonStr);
+            setCopiedJson(true);
+            setTimeout(() => setCopiedJson(false), 2500);
+        } catch (err) {
+            console.warn('Kopieren in die Zwischenablage fehlgeschlagen:', err);
+        }
     };
 
-    const handleDownloadAppJson = () => {
-        const jsonStr = JSON.stringify(app, null, 2);
+    const handleDownloadAppJson = async () => {
+        const jsonStr = JSON.stringify(await embedImages(app), null, 2);
         const blob = new Blob([jsonStr], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -101,7 +110,7 @@ const AppDetailPage: React.FC<AppDetailPageProps> = ({ app, onBack, isAdmin, onE
                         className="w-28 h-28 sm:w-36 sm:h-36 rounded-3xl flex items-center justify-center text-white text-4xl sm:text-5xl font-extrabold shadow-lg shrink-0 overflow-hidden"
                     >
                         {app.icon ? (
-                            <img src={app.icon} alt={app.title} className="w-full h-full object-cover rounded-3xl" />
+                            <img src={resolveImage(app, app.icon)} alt={app.title} className="w-full h-full object-cover rounded-3xl" />
                         ) : (
                             app.title.substring(0, 2).toUpperCase()
                         )}
@@ -140,6 +149,7 @@ const AppDetailPage: React.FC<AppDetailPageProps> = ({ app, onBack, isAdmin, onE
                                 <div className="flex items-center gap-2 w-full">
                                     <button
                                         onClick={() => onEditApp && onEditApp(app)}
+                                        disabled={detailsLoading}
                                         className="flex-1 px-4 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
                                     >
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -150,6 +160,7 @@ const AppDetailPage: React.FC<AppDetailPageProps> = ({ app, onBack, isAdmin, onE
 
                                     <button
                                         onClick={() => onDeleteApp && onDeleteApp(app)}
+                                        disabled={detailsLoading}
                                         className="px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
                                     >
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -185,7 +196,11 @@ const AppDetailPage: React.FC<AppDetailPageProps> = ({ app, onBack, isAdmin, onE
                             </div>
                         )}
 
-                        {app.openUrl && (
+                        {detailsLoading && (
+                            <div className="h-[52px] w-full md:w-48 rounded-2xl bg-gray-200 dark:bg-gray-700 animate-pulse" aria-label="Links werden geladen" />
+                        )}
+
+                        {!detailsLoading && app.openUrl && (
                             <a
                                 href={app.openUrl}
                                 className="px-8 py-3.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-600 hover:to-blue-700 text-white font-bold rounded-2xl shadow-lg shadow-cyan-500/25 transition-all text-center flex items-center justify-center gap-2 hover:scale-[1.02]"
@@ -197,7 +212,7 @@ const AppDetailPage: React.FC<AppDetailPageProps> = ({ app, onBack, isAdmin, onE
                             </a>
                         )}
 
-                        {(() => {
+                        {!detailsLoading && (() => {
                             // Smart OS detection for best download link & icon
                             const ua = navigator.userAgent.toLowerCase();
                             let activeDownloadUrl = app.downloadUrl;
@@ -272,7 +287,7 @@ const AppDetailPage: React.FC<AppDetailPageProps> = ({ app, onBack, isAdmin, onE
                             );
                         })()}
 
-                        {!app.openUrl && !app.downloadUrl && (!app.downloadUrls || !Object.values(app.downloadUrls).some(Boolean)) && (
+                        {!detailsLoading && !app.openUrl && !app.downloadUrl && (!app.downloadUrls || !Object.values(app.downloadUrls).some(Boolean)) && (
                             <span className="px-6 py-3 bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 rounded-2xl text-sm font-semibold text-center">
                                 Bald verfügbar
                             </span>
@@ -342,6 +357,32 @@ const AppDetailPage: React.FC<AppDetailPageProps> = ({ app, onBack, isAdmin, onE
                 </div>
             </div>
 
+            {/* Ladezustand / Fehler der Detaildaten */}
+            {detailsLoading && (
+                <div className="mb-12" aria-busy="true">
+                    <div className="h-8 w-64 rounded-lg bg-gray-200 dark:bg-gray-700 animate-pulse mb-6" />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                        {[1, 2, 3, 4].map((i) => (
+                            <div key={i} className="h-48 rounded-2xl bg-gray-200 dark:bg-gray-700 animate-pulse" />
+                        ))}
+                    </div>
+                </div>
+            )}
+            {detailStatus === 'error' && (
+                <div className="mb-12 p-5 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <span className="text-sm font-semibold">
+                        Die Details dieser App (Screenshots, Downloads) konnten nicht geladen werden{detailError ? `: ${detailError}` : '.'}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={retryDetail}
+                        className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shrink-0"
+                    >
+                        Erneut versuchen
+                    </button>
+                </div>
+            )}
+
             {/* Screenshots Grid Gallery */}
             {screenshots.length > 0 && (
                 <div className="mb-12">
@@ -354,7 +395,9 @@ const AppDetailPage: React.FC<AppDetailPageProps> = ({ app, onBack, isAdmin, onE
                                 className="group relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-700 shadow-md cursor-pointer bg-gray-100 dark:bg-gray-800 transition-all hover:scale-[1.02]"
                             >
                                 <img
-                                    src={src}
+                                    src={resolveImage(app, src)}
+                                    loading="lazy"
+                                    decoding="async"
                                     alt={`${app.title} Screenshot ${idx + 1}`}
                                     className="w-full h-48 object-cover object-top transition-transform duration-300 group-hover:scale-105"
                                 />
@@ -458,7 +501,7 @@ const AppDetailPage: React.FC<AppDetailPageProps> = ({ app, onBack, isAdmin, onE
                     >
                         <img
                             key={selectedScreenshotIndex}
-                            src={screenshots[selectedScreenshotIndex]}
+                            src={resolveImage(app, screenshots[selectedScreenshotIndex])}
                             alt={`Screenshot ${selectedScreenshotIndex + 1}`}
                             className="max-w-[92vw] max-h-[88vh] object-contain rounded-2xl shadow-2xl animate-reveal"
                         />

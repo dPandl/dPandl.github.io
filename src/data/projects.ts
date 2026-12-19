@@ -1,3 +1,7 @@
+import { getAdminTargets, getAdminTestBranch } from '../services/adminConfig';
+import { loadAdminSnapshot } from '../services/githubAdminService';
+import { isDataUrl, isImageFileRef } from '../shared/projectModel.js';
+
 export type ProjectCategory = string;
 
 export type PlatformSupport = 'mobile' | 'desktop' | 'both';
@@ -28,10 +32,19 @@ export interface Project {
     updatedDate: string;
     supportedPlatforms?: PlatformSupport; // 'mobile' (nur Smartphone), 'desktop' (nur PC), 'both' (beide)
     mobileCompatible?: boolean; // Abwärtskompatibilität
+    /**
+     * Bild: Dateiname im App-Ordner (z. B. "icon.ab12cd34ef.png"), Daten-URL (neu hochgeladen, noch nicht
+     * veröffentlicht), externe URL oder Text-/Emoji-Icon. Zum Anzeigen immer resolveImage() benutzen.
+     */
     icon?: string;
+    /** Wie icon: Dateinamen (z. B. "screenshots/ab12cd34ef.png"), Daten-URLs oder externe URLs. */
     screenshots?: string[];
     features?: string[];
     developer?: string;
+    /** Ordnername unter projects/ (stabil, wird beim ersten Speichern vergeben). */
+    folder?: string;
+    /** Nur aus index.json geladen: Details (Screenshots, Features, Downloads …) fehlen noch. */
+    summaryOnly?: boolean;
 }
 
 export const initialProjects: Project[] = [];
@@ -39,6 +52,53 @@ export const initialProjects: Project[] = [];
 // In-Memory-Cache, damit Folgeaufrufe und Komponenten-Wechsel synchron und ohne Re-Fetch sofort verfügbar sind
 let cachedProjects: Project[] | null = null;
 let fetchPromise: Promise<Project[]> | null = null;
+const detailCache = new Map<string, Promise<Project>>();
+
+const PUBLIC_BASE = `${import.meta.env.BASE_URL}projects/`;
+
+// Basis-URL der Projektdateien (Bilder, projekt.json). Öffentlich: eigene Seite;
+// Admin: unveränderliche raw-URL des geladenen Commits (Bilder sofort sichtbar, kein CDN-/Pages-Verzug).
+let imageBase = PUBLIC_BASE;
+
+// Grund, warum der Admin-Stand nicht von GitHub geladen werden konnte (sonst null)
+let adminLoadError: string | null = null;
+
+export function getAdminLoadError(): string | null {
+    return adminLoadError;
+}
+
+/** Wandelt einen Bildwert eines Projekts in eine anzeigbare URL um. */
+export function resolveImage(project: Pick<Project, 'folder'>, value?: string): string {
+    if (!value) return '';
+    if (!isImageFileRef(value) || !project.folder) return value; // Daten-URL, externe URL, Text-/Emoji-Icon
+    return `${imageBase}${project.folder}/${value}`;
+}
+
+/** Kopie des Projekts mit eingebetteten Daten-URLs statt Dateiverweisen (für JSON-Export / KI-Austausch). */
+export async function embedImages(project: Project): Promise<Project> {
+    const toDataUrl = async (value: string): Promise<string> => {
+        if (!value || isDataUrl(value) || !isImageFileRef(value)) return value;
+        try {
+            const res = await fetch(resolveImage(project, value));
+            if (!res.ok) return value;
+            const blob = await res.blob();
+            return await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result as string);
+                reader.onerror = () => reject(reader.error);
+                reader.readAsDataURL(blob);
+            });
+        } catch {
+            return value;
+        }
+    };
+    const copy: Project = { ...project };
+    delete copy.folder;
+    delete copy.summaryOnly;
+    if (copy.icon) copy.icon = await toDataUrl(copy.icon);
+    if (copy.screenshots) copy.screenshots = await Promise.all(copy.screenshots.map(toDataUrl));
+    return copy;
+}
 
 // Cache for GitHub release info to prevent hitting the 60 requests/hour IP rate limit
 const releaseCache = new Map<string, { data: any; timestamp: number }>();
@@ -119,6 +179,37 @@ async function enrichWithGitHubReleases(projectsList: Project[]): Promise<Projec
 export function invalidateProjectsCache() {
     cachedProjects = null;
     fetchPromise = null;
+    detailCache.clear();
+}
+
+async function fetchJson(url: string): Promise<any> {
+    const response = await fetch(url, { cache: 'no-cache' });
+    if (!response.ok) throw new Error(`HTTP ${response.status} bei ${url}`);
+    return response.json();
+}
+
+function parseIndex(json: any): Project[] {
+    if (!json || !Array.isArray(json.projects)) {
+        throw new Error('index.json hat ein unerwartetes Format.');
+    }
+    return json.projects.map((p: any) => ({ ...p, id: p.id || p.folder, summaryOnly: true }) as Project);
+}
+
+/** Öffentlicher Stand: nur index.json (klein). Details werden erst auf der Detailseite nachgeladen. */
+async function loadPublicIndex(): Promise<Project[]> {
+    try {
+        const projects = parseIndex(await fetchJson(`${PUBLIC_BASE}index.json`));
+        imageBase = PUBLIC_BASE;
+        return projects;
+    } catch (e) {
+        console.warn('Lokale index.json konnte nicht geladen werden, versuche GitHub:', e);
+        // Fallback: roher Branch-Stand auf GitHub (im Testmodus ausschließlich der Testbranch)
+        const branch = getAdminTestBranch() || 'main';
+        const rawBase = `https://raw.githubusercontent.com/dPandl/dPandl.github.io/${branch}/public/projects/`;
+        const projects = parseIndex(await fetchJson(`${rawBase}index.json`));
+        imageBase = rawBase;
+        return projects;
+    }
 }
 
 export async function fetchProjects(forceRefresh = false): Promise<Project[]> {
@@ -130,94 +221,62 @@ export async function fetchProjects(forceRefresh = false): Promise<Project[]> {
         return fetchPromise;
     }
 
-    fetchPromise = (async () => {
-        const timestamp = Date.now();
-        let loadedProjects: Project[] = [];
+    const promise = (async () => {
+        adminLoadError = null;
 
-        // 0. If admin token exists, fetch directly via GitHub REST API (always 100% immediate & real-time)
+        // 0. Mit Admin-Token: aktuellen, vollständigen Stand direkt von GitHub (Git Data API)
         const adminToken = localStorage.getItem('by_dp_github_token');
         if (adminToken) {
             try {
-                // Query file info on main branch with cache-buster
-                const url = `https://api.github.com/repos/dPandl/dPandl.github.io/contents/projects.json?ref=main&t=${timestamp}`;
-                const authHeader = adminToken.startsWith('ghp_') || adminToken.startsWith('github_pat_') ? `Bearer ${adminToken}` : `token ${adminToken}`;
-                const apiRes = await fetch(url, {
-                    headers: { 'Authorization': authHeader, 'Accept': 'application/vnd.github.v3+json' }
-                });
-                if (apiRes.ok) {
-                    const apiData = await apiRes.json();
-                    let rawText = '';
-
-                    if (apiData.content) {
-                        // Standard base64 content (for files <= 1MB)
-                        const binary = atob(apiData.content.replace(/\s/g, ''));
-                        const bytes = new Uint8Array(binary.length);
-                        for (let i = 0; i < binary.length; i++) {
-                            bytes[i] = binary.charCodeAt(i);
-                        }
-                        rawText = new TextDecoder('utf-8').decode(bytes);
-                    } else if (apiData.sha) {
-                        // For files > 1MB: GitHub Contents API omits content.
-                        // Fetch the raw git blob directly via Git Data API (no size limit, no CDN cache, instant!)
-                        const blobUrl = `https://api.github.com/repos/dPandl/dPandl.github.io/git/blobs/${apiData.sha}`;
-                        const blobRes = await fetch(blobUrl, {
-                            headers: {
-                                'Authorization': authHeader,
-                                'Accept': 'application/vnd.github.raw'
-                            }
-                        });
-                        if (blobRes.ok) {
-                            rawText = await blobRes.text();
-                        }
-                    }
-
-                    if (rawText) {
-                        const parsed = JSON.parse(rawText);
-                        if (Array.isArray(parsed) && parsed.length > 0) {
-                            const enriched = await enrichWithGitHubReleases(parsed);
-                            cachedProjects = enriched;
-                            return enriched;
-                        }
-                    }
-                }
-            } catch (err) {
-                console.warn('GitHub REST API direct fetch failed, falling back to public files:', err);
+                const snapshot = await loadAdminSnapshot({ token: adminToken }, getAdminTargets()[0]);
+                imageBase = snapshot.imageBase;
+                const enriched = await enrichWithGitHubReleases(snapshot.projects);
+                cachedProjects = enriched;
+                return enriched;
+            } catch (err: any) {
+                adminLoadError = err?.message || 'Unbekannter Fehler';
+                console.warn('Admin-Stand konnte nicht von GitHub geladen werden, nutze öffentlichen Stand:', err);
             }
         }
 
-        // 1. Try local relative fetch with cache-busting
-        try {
-            const response = await fetch(`./projects.json?t=${timestamp}`);
-            if (response.ok) {
-                const data = await response.json();
-                if (Array.isArray(data) && data.length > 0) {
-                    loadedProjects = data;
-                }
-            }
-        } catch (e) {
-            console.warn('Local projects.json fetch failed:', e);
-            // 2. Fallback to raw GitHub main branch
-            try {
-                const rawUrl = `https://raw.githubusercontent.com/dPandl/dPandl.github.io/main/projects.json?t=${timestamp}`;
-                const rawResponse = await fetch(rawUrl);
-                if (rawResponse.ok) {
-                    const rawData = await rawResponse.json();
-                    if (Array.isArray(rawData) && rawData.length > 0) {
-                        loadedProjects = rawData;
-                    }
-                }
-            } catch (e2) {
-                console.warn('Raw GitHub fetch failed:', e2);
-            }
-        }
-
-        const enriched = await enrichWithGitHubReleases(loadedProjects);
+        // 1. Öffentlich: nur index.json
+        const index = await loadPublicIndex();
+        const enriched = await enrichWithGitHubReleases(index);
         cachedProjects = enriched;
         return enriched;
     })();
 
-    return fetchPromise;
+    fetchPromise = promise;
+    // Fehlgeschlagene Ladeversuche nicht dauerhaft merken (Wiederholen muss möglich sein)
+    promise.catch(() => {
+        if (fetchPromise === promise) fetchPromise = null;
+    });
+    return promise;
+}
+
+/** Lädt die vollständigen Daten einer App (projekt.json). Bereits vollständige Apps kommen direkt zurück. */
+export function fetchProjectDetail(project: Project): Promise<Project> {
+    if (!project.summaryOnly) return Promise.resolve(project);
+    const folder = project.folder;
+    if (!folder) return Promise.reject(new Error('Für diese App ist kein Ordner bekannt.'));
+
+    const key = `${imageBase}${folder}`;
+    const cached = detailCache.get(key);
+    if (cached) return cached;
+
+    const promise = (async () => {
+        const json = await fetchJson(`${imageBase}${folder}/projekt.json`);
+        if (!json || typeof json !== 'object' || Array.isArray(json)) {
+            throw new Error(`${folder}/projekt.json hat ein unerwartetes Format.`);
+        }
+        const merged: Project = { ...project, ...json, id: project.id, folder };
+        delete merged.summaryOnly;
+        const [enriched] = await enrichWithGitHubReleases([merged]);
+        return enriched;
+    })();
+    detailCache.set(key, promise);
+    promise.catch(() => detailCache.delete(key));
+    return promise;
 }
 
 export const projects = initialProjects;
-
