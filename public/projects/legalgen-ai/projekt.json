@@ -1,0 +1,29 @@
+{
+  "id": "legalgen-ai",
+  "title": "LegalGen AI",
+  "tagline": "Der lokale KI-Assistent für Impressen & Datenschutzerklärungen",
+  "description": "Automatischer Projekt- & Ordner-Scan für Web-, Desktop- und Mobile-Apps zur KI-gestützten Erstellung abmahnsicherer Rechtstexte nach § 5 DDG und DSGVO.",
+  "longDescription": "LegalGen AI scannt lokale Projektordner, erkennt automatisch genutzte Drittanbieter-Dienste (wie Google Fonts, Stripe, Supabase oder PayPal), prüft die Notwendigkeit von Cookie-Bannern gemäß § 25 TDDDG und generiert mit Google Gemini passgenaue, Impressen sowie DSGVO-Datenschutzerklärungen.\n\nDie Anwendung läuft zu 100 % clientseitig im Browser: Quellcode und Projektdaten verlassen niemals den eigenen Computer. Zusätzlich gleicht ein integrierter Gesetzes-Monitor aktuelle Gesetzesstände automatisch mit gesetze-im-internet.de ab und visualisiert Änderungen in einer übersichtlichen Diff-Ansicht.",
+  "color": "#0284c7",
+  "category": "Tools",
+  "version": "1.0.0",
+  "releaseDate": "8.11.2026",
+  "updatedDate": "9.11.2026",
+  "supportedPlatforms": "both",
+  "developer": "by-dp",
+  "isFeatured": false,
+  "icon": "icon.308d86d232.webp",
+  "openUrl": "https://by-dp.de/LegalGen-AI/",
+  "downloadUrl": "",
+  "downloadFilename": "",
+  "status": "Neu",
+  "features": [
+    "Automatischer Projekt- & Code-Scanner",
+    "Erkennung von Drittanbieter-Diensten (Google Fonts, Stripe u. v. m.)",
+    "Cookie-Banner-Audit (§ 25 TDDDG)",
+    "KI-Rechtstexte nach § 5 DDG & Art. 13 DSGVO",
+    "Live-Gesetzes-Monitor mit Diff-Vergleich",
+    "100 % Client-Side & Privatsphäre"
+  ],
+  "screenshots": []
+}

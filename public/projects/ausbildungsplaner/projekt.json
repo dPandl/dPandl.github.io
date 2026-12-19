@@ -1,0 +1,28 @@
+{
+  "id": "ausbildungsplaner",
+  "title": "Ausbildungsplaner",
+  "tagline": "Stundenpläne, Prüfungen & Noten perfekt organisiert.",
+  "description": "Organisiere deinen Schul- oder Uni-Alltag mühelos. Erstelle Stundenpläne, verwalte Prüfungstermine, erstelle Lernsets und behalte deine Noten im Blick.",
+  "longDescription": "Der Ausbildungsplaner ist der digitale Assistent für Schüler, Azubis und Studierende. Verwalte Stundenpläne, Termine, Noten und Lernkarteikarten an einem zentralen Ort. Dank übersichtlicher Statistiken hast du deinen aktuellen Notenschnitt und anstehende Fristen stets im Blick.",
+  "color": "#3b82f6",
+  "category": "Schule",
+  "version": "1.0.4",
+  "releaseDate": "12.08.2025",
+  "updatedDate": "14.10.2025",
+  "supportedPlatforms": "both",
+  "developer": "by-dp",
+  "isFeatured": false,
+  "icon": "icon.6e38deb2b1.svg",
+  "openUrl": "https://by-dp.de/Ausbildungsplaner/",
+  "downloadUrl": "",
+  "downloadFilename": "",
+  "status": "",
+  "features": [
+    "Interaktiver Stunden- & Vorlesungsplan",
+    "Notenrechner mit Gewichtungsoptionen",
+    "Lernset- & Karteikarten-System",
+    "Erinnerungsfunktion für Prüfungen"
+  ],
+  "screenshots": [],
+  "githubRepo": "dPandl/Ausbildungsplaner"
+}

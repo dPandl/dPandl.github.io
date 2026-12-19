@@ -1,0 +1,31 @@
+{
+  "id": "griddly",
+  "title": "Griddly",
+  "tagline": "Einfacher CSV Editor im Excel Design",
+  "description": "",
+  "longDescription": "Mit Griddly kannst du einfach CSV Dateien erstellen, bearbeiten oder zusammenführen.\nGriddly kann ohne installation im Web oder als Programm auf deinem Computer installiert werden.",
+  "color": "#1c9247",
+  "category": "Tools",
+  "version": "0.0.3",
+  "releaseDate": "14.06.2026",
+  "updatedDate": "14.06.2026",
+  "supportedPlatforms": "both",
+  "developer": "by-dp",
+  "isFeatured": false,
+  "icon": "icon.dbee9dd1a4.png",
+  "openUrl": "https://by-dp.de/griddly-csv/",
+  "downloadUrl": "https://github.com/dPandl/griddly-csv/releases/download/v0.0.2/Griddly-CSV-0.0.2-linux.zip",
+  "downloadFilename": "Griddly-CSV-0.0.2-linux.zip",
+  "status": "Alpha",
+  "features": [],
+  "screenshots": [
+    "screenshots/8dfb06758b.png",
+    "screenshots/828fd9968d.png",
+    "screenshots/3d1178dbda.png"
+  ],
+  "githubRepo": "dPandl/griddly-csv",
+  "downloadUrls": {
+    "linux": "https://github.com/dPandl/griddly-csv/releases/download/v0.0.3/Griddly-CSV-0.0.3-linux.zip",
+    "windows": "https://github.com/dPandl/griddly-csv/releases/download/v0.0.3/Griddly-CSV-0.0.3-win.zip"
+  }
+}

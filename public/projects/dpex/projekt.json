@@ -1,0 +1,33 @@
+{
+  "id": "dpex",
+  "title": "dPex",
+  "tagline": "Ein digitales Pokémon-Lexikon, mit dem du alle Monster schnell nachschlagen und auch komplett ohne Internet ansehen kannst.",
+  "description": "",
+  "longDescription": "dPex bringt dir alle Pokémon übersichtlich auf dein Smartphone oder deinen Computer. Du kannst blitzschnell nach Namen suchen oder nach Generationen filtern. Zu jedem Monster siehst du sofort deutsche Namen, Typen, Werte und Entwicklungen. Das Beste: Die App funktioniert unterwegs auch ganz ohne Internetverbindung. Außerdem kannst du frei zwischen modernen Zeichnungen und Retro-Bildern wechseln. Mit hellem und dunklem Design ist sie dabei immer angenehm zu bedienen.",
+  "color": "#1fa4f0",
+  "category": "Games",
+  "version": "1.0.0",
+  "releaseDate": "10.9.2026",
+  "updatedDate": "11.9.2026",
+  "supportedPlatforms": "both",
+  "developer": "by-dp",
+  "isFeatured": false,
+  "icon": "icon.6982d05b43.png",
+  "openUrl": "https://by-dp.de/dPex/",
+  "downloadUrl": "",
+  "downloadFilename": "",
+  "status": "Neu",
+  "features": [
+    "Komplette Entwicklungen & Werte",
+    "Malvorlagen & Listen drucken",
+    "100 % offline nutzbar",
+    "Alle Pokémon blitzschnell finden",
+    "Frei wählbare Bildstile"
+  ],
+  "screenshots": [
+    "screenshots/32491cd045.png",
+    "screenshots/74cf862fbc.png",
+    "screenshots/c7bd771d65.png"
+  ],
+  "githubRepo": "dPandl/dPex"
+}

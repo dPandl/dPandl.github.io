@@ -1,0 +1,29 @@
+{
+  "id": "vorschule_maskottchen-abenteuerreise",
+  "title": "Maskottchen Abenteuerreise",
+  "tagline": "Das digitale Abenteuerbuch für Vorschul-Maskottchen.",
+  "description": "",
+  "longDescription": "Wenn das Vorschul-Maskottchen mit nach Hause reist, scannen Eltern einfach den QR-Code am Rucksack. Im Browser erstellen sie in zwei Minuten eine 4K-Foto-Collage der gemeinsamen Erlebnisse und senden diese direkt per E-Mail an den Kindergarten. Die App läuft vollständig lokal auf dem Smartphone – ganz ohne Registrierung, Cloud oder Speicherung sensibler Fotos.",
+  "color": "#a4d3fe",
+  "category": "Kindergarten",
+  "version": "0.1.0",
+  "releaseDate": "16.9.2026",
+  "updatedDate": "16.9.2026",
+  "supportedPlatforms": "both",
+  "developer": "by-dp",
+  "isFeatured": false,
+  "icon": "icon.11887944e7.png",
+  "openUrl": "https://by-dp.de/vorschule_maskottchen-abenteuerreise/",
+  "downloadUrl": "",
+  "downloadFilename": "",
+  "status": "Neu",
+  "features": [
+    "Kita-Konfigurator",
+    "1-Klick E-Mail-Export",
+    "QR-Code Onboarding",
+    "100% Client-Side & DSGVO-konform"
+  ],
+  "screenshots": [
+    "screenshots/32f24b66cc.png"
+  ]
+}

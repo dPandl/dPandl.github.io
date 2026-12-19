@@ -1,0 +1,27 @@
+{
+  "id": "erzieher-app",
+  "title": "Erzieher App",
+  "tagline": "Pädagogische Angebote & Entwicklungsberichte digital verwalten.",
+  "description": "Ermöglicht Erziehern, pädagogische Angebote zu erstellen und Entwicklungsdokumentationen digital auszufüllen und zu verwalten.",
+  "longDescription": "Die Erzieher App unterstützt pädagogisches Fachpersonal bei der täglichen Entwicklungsdokumentation, Portfolioarbeit und Angebotsplanung. Sparen Sie wertvolle Zeit bei Verwaltungsaufgaben.",
+  "color": "#73b3f8",
+  "category": "Kindergarten",
+  "version": "0.1.1.1",
+  "releaseDate": "03.09.2025",
+  "updatedDate": "23.10.2025",
+  "supportedPlatforms": "both",
+  "developer": "by-dp",
+  "isFeatured": false,
+  "icon": "icon.9a8633feff.png",
+  "openUrl": "https://by-dp.de/erzieher-app/",
+  "downloadUrl": "",
+  "downloadFilename": "",
+  "status": "In Entwicklung",
+  "features": [
+    "Vorlagen für Entwicklungsberichte",
+    "Angebots- & Wochenplanung",
+    "Druck- und PDF-Export für Elterngeschpräche",
+    "Offline-First Architektur"
+  ],
+  "screenshots": []
+}

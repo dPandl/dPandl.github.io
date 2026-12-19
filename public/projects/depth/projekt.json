@@ -1,0 +1,29 @@
+{
+  "id": "depth",
+  "title": "dePth",
+  "tagline": "Persönliches Mikro-Tagebuch im Timeline-Format.",
+  "description": "Eine Tagebuch-App im Stil von Twitter für deine persönlichen Gedanken und Erlebnisse.",
+  "longDescription": "dePth ermöglicht es dir, Gedanken, Erinnerungen und Meilensteine schnell und unkompliziert festzuhalten. Die Benutzeroberfläche orientiert sich an vertrauten Social-Media-Timelines, speichert jedoch alle Daten 100% lokal auf deinem Gerät für maximale Privatsphäre.",
+  "color": "#64748b",
+  "category": "Alltagshelfer",
+  "version": "1.4.2",
+  "releaseDate": "01.03.2024",
+  "updatedDate": "22.06.2024",
+  "supportedPlatforms": "both",
+  "developer": "by-dp",
+  "icon": "",
+  "openUrl": "https://by-dp.de/depth",
+  "downloadUrl": "",
+  "downloadFilename": "",
+  "status": "",
+  "features": [
+    "Twitter/X-ähnlicher Feed für eigene Einträge",
+    "Lokale Datenspeicherung – 100% Datenschutz",
+    "Export- und Backup-Funktion",
+    "Volltextsuche & Datumsfilter"
+  ],
+  "screenshots": [
+    "https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1000&q=80"
+  ],
+  "isFeatured": false
+}

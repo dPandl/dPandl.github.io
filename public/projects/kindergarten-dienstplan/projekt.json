@@ -1,0 +1,27 @@
+{
+  "id": "kindergarten-dienstplan",
+  "title": "Dienstplan App",
+  "tagline": "Schichtpläne für Kitas einfach & transparent erstellen.",
+  "description": "Erstellen und verwalten Sie Dienstpläne für Erzieher einfach und transparent.",
+  "longDescription": "Speziell entwickelt für die Anforderungen in Kindergärten und Kitas. Erstellen Sie Schichtmodelle, verwalte Abwesenheiten und behalte die Soll-Stunden des Teams stets übersichtlich im Auge.",
+  "color": "#b670f8",
+  "category": "Kindergarten",
+  "version": "2.0.5",
+  "releaseDate": "30.05.2025",
+  "updatedDate": "06.11.2026",
+  "supportedPlatforms": "desktop",
+  "developer": "by-dp",
+  "isFeatured": true,
+  "icon": "icon.d78a743358.png",
+  "openUrl": "https://by-dp.de/kindergarten-dienstplan-app/",
+  "downloadUrl": "",
+  "downloadFilename": "",
+  "status": "Beta",
+  "features": [
+    "Automatische Warnungen",
+    "Voll Anpassbar",
+    "Komplett Offline ausführbar",
+    "100% Gratis"
+  ],
+  "screenshots": []
+}

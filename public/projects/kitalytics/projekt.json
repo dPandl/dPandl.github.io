@@ -1,0 +1,24 @@
+{
+  "id": "kitalytics",
+  "title": "Kitalytics",
+  "tagline": "Datenvisualisierung für Kindergärten. Einfach, sicher und aufschlussreich.",
+  "description": "Erfassen Sie Anwesenheiten, analysieren Sie die Auslastung und optimieren Sie Ihre Planung.",
+  "longDescription": "Erfassen Sie Anwesenheiten, analysieren Sie die Auslastung und optimieren Sie Ihre Planung – alles datenschutzkonform und lokal auf Ihrem Gerät.",
+  "color": "#a0ebf5",
+  "category": "Kindergarten",
+  "version": "1.0.1",
+  "releaseDate": "29.08.2025",
+  "updatedDate": "06.02.2026",
+  "supportedPlatforms": "desktop",
+  "developer": "by-dp",
+  "isFeatured": false,
+  "icon": "icon.5482069f64.svg",
+  "openUrl": "https://by-dp.de/Kitalytics/",
+  "downloadUrl": "",
+  "downloadFilename": "",
+  "status": "",
+  "features": [
+    "Lokale Datenspeicherung auf dem Einrichtungsgerät"
+  ],
+  "screenshots": []
+}

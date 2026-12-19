@@ -1,0 +1,29 @@
+{
+  "id": "party-games",
+  "title": "Party Games",
+  "tagline": "Die ultimative Spielesammlung für Partys und Abende mit Freunden.",
+  "description": "Eine Sammlung lustiger und interaktiver Partyspiele für Freunde und Familie.",
+  "longDescription": "Party Games bringt Schwung in jede Feier! Mit einer vielfältigen Auswahl an Kategorien, Minispielen und interaktiven Aufgaben ist für jeden Geschmack etwas dabei. Die App läuft direkt im Browser, ohne Download oder Installation, und eignet sich hervorragend für spontane Spieleabende.",
+  "color": "#8b5cf6",
+  "category": "Games",
+  "version": "1.0.2",
+  "releaseDate": "09.08.2025",
+  "updatedDate": "17.08.2025",
+  "supportedPlatforms": "mobile",
+  "developer": "by-dp",
+  "isFeatured": false,
+  "icon": "icon.281342f7d0.svg",
+  "openUrl": "https://by-dp.de/Party-Games",
+  "downloadUrl": "",
+  "downloadFilename": "",
+  "status": "",
+  "features": [
+    "Vielzahl an unterschiedlichen Partyspielen",
+    "Kein Account erforderlich – sofort startklar"
+  ],
+  "screenshots": [
+    "screenshots/9d7a632f3c.jpg",
+    "screenshots/bae1849a11.jpg",
+    "screenshots/41acb85ee3.jpg"
+  ]
+}
